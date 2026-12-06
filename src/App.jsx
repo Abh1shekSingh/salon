@@ -2,8 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { ArrowUpRight, X, Check, Calendar, Clock, User } from 'lucide-react';
+import { ArrowUpRight, X, Check, Calendar, Clock, User, Phone, MessageCircle, AlertCircle } from 'lucide-react';
 import { SALON_DATA } from './salonData';
+import { supabase } from './supabaseClient';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -61,14 +62,19 @@ export default function SalonExperience() {
   const [loadProgress, setLoadProgress] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Interactive Booking Drawer State
+  // Interactive Booking Drawer & Supabase Availability State
   const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState(SALON_DATA.menu.services[0].id);
   const [selectedStylist, setSelectedStylist] = useState(SALON_DATA.booking.stylists[0].name);
   const [selectedDate, setSelectedDate] = useState('2026-12-12');
-  const [selectedTime, setSelectedTime] = useState(SALON_DATA.booking.timeSlots[1]);
+  const [selectedTime, setSelectedTime] = useState(SALON_DATA.booking.timeSlots[0]);
   const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [bookedSlots, setBookedSlots] = useState([]);
+  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingConfirmed, setBookingConfirmed] = useState(false);
+  const [confirmedAsWaitlist, setConfirmedAsWaitlist] = useState(false);
 
   // Eyelash Ritual Refs
   const tweezerGroupRef = useRef(null);
@@ -76,7 +82,13 @@ export default function SalonExperience() {
   const eyeBaseRef = useRef(null);
   const bondGlowRef = useRef(null);
 
-  const { brand, hero, manifesto, ritual, lookbook, menu, footer, booking } = SALON_DATA;
+  const { brand, hero, manifesto, ritual, lookbook, menu, footer, booking, notifications } =
+    SALON_DATA;
+
+  // Check if all slots for the selected specialist & date are booked
+  const isDayFull =
+  booking.timeSlots.length > 0 &&
+  booking.timeSlots.every((slot) => bookedSlots.includes(slot));
 
   const openBookingWithService = (serviceId) => {
     if (serviceId) setSelectedServiceId(serviceId);
@@ -160,7 +172,7 @@ export default function SalonExperience() {
         },
       });
 
-      // --- UPGRADE #2: KINETIC MARQUEE & ASYMMETRICAL MANIFESTO ---
+      // --- KINETIC MARQUEE & ASYMMETRICAL MANIFESTO ---
       const marqueeTween = gsap.to(marqueeTrackRef.current, {
         xPercent: -50,
         repeat: -1,
@@ -264,7 +276,7 @@ export default function SalonExperience() {
         .to(bondGlowRef.current, { opacity: 0.45, duration: 0.2 }, 0.8)
         .fromTo('.callout-2', { opacity: 0, y: 25 }, { opacity: 1, y: 0, duration: 0.25 }, 0.58);
 
-      // --- UPGRADE #1: HORIZONTAL SCROLL LOOKBOOK + VELOCITY SKEW & COUNTER-PARALLAX ---
+      // --- HORIZONTAL SCROLL LOOKBOOK + VELOCITY SKEW & COUNTER-PARALLAX ---
       const track = horizontalTrackRef.current;
       const getScrollAmount = () => -(track.scrollWidth - window.innerWidth);
 
@@ -329,7 +341,7 @@ export default function SalonExperience() {
         );
       });
 
-      // --- UPGRADE #3: CURTAIN-REVEAL FOOTER PARALLAX ---
+      // --- CURTAIN-REVEAL FOOTER PARALLAX ---
       gsap.fromTo(
         footerContentRef.current,
         { y: 60, scale: 0.94, opacity: 0.4 },
@@ -383,6 +395,42 @@ export default function SalonExperience() {
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, []);
 
+  // 3. Real-Time Supabase Slot Check whenever Date, Specialist, or Drawer opens
+  useEffect(() => {
+    const fetchTakenSlots = async () => {
+      if (!supabase) return;
+      setIsLoadingSlots(true);
+
+      try {
+        const { data, error } = await supabase
+          .from('appointments')
+          .select('booking_time')
+          .eq('booking_date', selectedDate)
+          .eq('stylist_name', selectedStylist)
+          .eq('status', 'confirmed');
+
+        if (!error && data) {
+          const taken = data.map((row) => row.booking_time);
+          setBookedSlots(taken);
+
+          // Automatically move selection to the first available open slot if current slot is full
+          if (taken.includes(selectedTime)) {
+            const firstOpen = booking.timeSlots.find((slot) => !taken.includes(slot));
+            if (firstOpen) setSelectedTime(firstOpen);
+          }
+        }
+      } catch (err) {
+        console.error('Supabase slot check error:', err);
+      } finally {
+        setIsLoadingSlots(false);
+      }
+    };
+
+    if (isBookingOpen) {
+      fetchTakenSlots();
+    }
+  }, [selectedDate, selectedStylist, isBookingOpen]);
+
   const filteredServices =
     activeCategory === 'ALL'
       ? menu.services
@@ -391,9 +439,98 @@ export default function SalonExperience() {
   const activeServiceObj =
     menu.services.find((s) => s.id === selectedServiceId) || menu.services[0];
 
-  const handleBookingSubmit = (e) => {
+  // 4. Submit Booking (or Priority Waitlist if Day is Full) to Supabase + Web3Forms Email
+  const handleBookingSubmit = async (e) => {
     e.preventDefault();
+    setIsSubmitting(true);
+
+    const bookingStatus = isDayFull ? 'waitlist' : 'confirmed';
+    const finalTime = isDayFull ? 'WAITLIST (Any Available)' : selectedTime;
+
+    // A. Save to Supabase Database
+    try {
+      const { error } = await supabase.from('appointments').insert([
+        {
+          client_name: clientName,
+          client_phone: clientPhone,
+          service_name: activeServiceObj.name,
+          stylist_name: selectedStylist,
+          booking_date: selectedDate,
+          booking_time: finalTime,
+          status: bookingStatus,
+        },
+      ]);
+
+      if (error) {
+        alert('Could not lock this time slot—it may have just been booked. Please try another slot.');
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Immediately mark slot as taken in local UI
+      if (!isDayFull) {
+        setBookedSlots((prev) => [...prev, selectedTime]);
+      }
+    } catch (err) {
+      console.error('Database insert error:', err);
+    }
+
+    // B. Send Email Notification via Web3Forms
+    const accessKey = notifications?.web3FormsAccessKey;
+    if (accessKey && accessKey !== 'YOUR_WEB3FORMS_ACCESS_KEY') {
+      try {
+        await fetch('https://api.web3forms.com/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            access_key: accessKey,
+            subject: `${isDayFull ? '[WAITLIST]' : '[NEW BOOKING]'} ${activeServiceObj.name} — ${clientName}`,
+            from_name: brand.name,
+            Status: bookingStatus.toUpperCase(),
+            Client_Name: clientName,
+            Phone_WhatsApp: clientPhone,
+            Treatment: `${activeServiceObj.name} (${activeServiceObj.price} · ${activeServiceObj.duration})`,
+            Specialist: selectedStylist,
+            Date: selectedDate,
+            Time: finalTime,
+          }),
+        });
+      } catch (err) {
+        console.error('Email notification failed:', err);
+      }
+    }
+
+    setIsSubmitting(false);
+    setConfirmedAsWaitlist(isDayFull);
     setBookingConfirmed(true);
+  };
+
+  // Build pre-filled WhatsApp URL for instant salon handoff
+  const getWhatsAppBookingUrl = () => {
+    const phone = notifications?.salonWhatsAppNumber || '919876543210';
+    const message = confirmedAsWaitlist
+      ? [
+          `Hello ${brand.name}! I just joined the *Priority Waitlist*:`,
+          ``,
+          `• *Name:* ${clientName}`,
+          `• *Phone:* ${clientPhone}`,
+          `• *Treatment:* ${activeServiceObj.name} (${activeServiceObj.price})`,
+          `• *Preferred Specialist:* ${selectedStylist}`,
+          `• *Preferred Date:* ${selectedDate}`,
+          ``,
+          `Please let me know if an opening becomes available!`,
+        ].join('\n')
+      : [
+          `Hello ${brand.name}! I would like to confirm my appointment:`,
+          ``,
+          `• *Name:* ${clientName}`,
+          `• *Phone:* ${clientPhone}`,
+          `• *Treatment:* ${activeServiceObj.name} (${activeServiceObj.price})`,
+          `• *Specialist:* ${selectedStylist}`,
+          `• *Date & Time:* ${selectedDate} at ${selectedTime}`,
+        ].join('\n');
+
+    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
   };
 
   return (
@@ -470,7 +607,7 @@ export default function SalonExperience() {
         </MagneticButton>
       </nav>
 
-      {/* MAIN CONTENT CURTAIN (Slides up at the bottom to unveil the Sticky Footer) */}
+      {/* MAIN CONTENT CURTAIN */}
       <main className="relative z-10 bg-[#F6F2EC] shadow-[0_30px_80px_rgba(0,0,0,0.45)]">
         {/* SECTION 1: HERO */}
         <section className="hero-section relative h-screen w-full flex flex-col justify-end p-8 md:p-16 overflow-hidden bg-[#EDE7DE]">
@@ -862,15 +999,13 @@ export default function SalonExperience() {
         </section>
       </main>
 
-      {/* SECTION 4 (UPGRADE #3): STICKY CURTAIN-REVEAL SANCTUARY FOOTER */}
+      {/* SECTION 4: STICKY CURTAIN-REVEAL SANCTUARY FOOTER */}
       <footer className="sticky bottom-0 z-0 min-h-[82vh] bg-[#181615] text-[#F6F2EC] flex flex-col justify-between px-8 md:px-16 py-16">
-        {/* Top Metadata Strip */}
         <div className="max-w-7xl w-full mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 text-[11px] uppercase tracking-[0.25em] text-neutral-400 border-b border-white/10 pb-8">
           <span>{footer.address}</span>
           <span>{footer.hours}</span>
         </div>
 
-        {/* Center Dramatic Curtain-Unveiled CTA */}
         <div ref={footerContentRef} className="my-auto text-center py-12 will-change-transform">
           <p className="text-xs uppercase tracking-[0.35em] text-[#D4AF37] font-medium mb-5">
             {footer.eyebrow}
@@ -884,7 +1019,6 @@ export default function SalonExperience() {
           </MagneticButton>
         </div>
 
-        {/* Bottom Social & Copyright Bar */}
         <div className="max-w-7xl w-full mx-auto flex flex-col sm:flex-row justify-between items-center gap-4 text-[11px] uppercase tracking-[0.22em] text-neutral-500 border-t border-white/10 pt-8">
           <span>{brand.copyright}</span>
           <div className="flex items-center gap-8 text-neutral-300">
@@ -937,30 +1071,57 @@ export default function SalonExperience() {
             </div>
 
             {bookingConfirmed ? (
-              <div className="py-16 text-center space-y-5">
+              <div className="py-12 text-center space-y-5">
                 <div className="w-14 h-14 rounded-full bg-[#9C7A2B]/15 text-[#9C7A2B] mx-auto flex items-center justify-center">
                   <Check className="w-6 h-6" />
                 </div>
                 <p className="text-xs uppercase tracking-[0.3em] text-[#9C7A2B]">
-                  Reservation Confirmed
+                  {confirmedAsWaitlist ? 'Priority Waitlist Confirmed' : 'Reservation Locked'}
                 </p>
                 <h4 className="text-3xl font-serif italic">
-                  We await you, {clientName || 'Guest'}.
+                  {confirmedAsWaitlist
+                    ? `You're on the list, ${clientName || 'Guest'}.`
+                    : `We await you, ${clientName || 'Guest'}.`}
                 </h4>
                 <p className="text-sm text-[#5A534C] max-w-sm mx-auto leading-relaxed">
-                  <strong>{activeServiceObj.name}</strong> ({activeServiceObj.price}) with{' '}
-                  <strong>{selectedStylist}</strong> on <strong>{selectedDate}</strong> at{' '}
-                  <strong>{selectedTime}</strong>.
+                  {confirmedAsWaitlist ? (
+                    <>
+                      All chairs with <strong>{selectedStylist}</strong> are currently full on{' '}
+                      <strong>{selectedDate}</strong>. We will notify you at{' '}
+                      <strong>{clientPhone}</strong> the moment a slot opens for{' '}
+                      <strong>{activeServiceObj.name}</strong>.
+                    </>
+                  ) : (
+                    <>
+                      <strong>{activeServiceObj.name}</strong> ({activeServiceObj.price}) with{' '}
+                      <strong>{selectedStylist}</strong> on <strong>{selectedDate}</strong> at{' '}
+                      <strong>{selectedTime}</strong>. Confirmation sent to{' '}
+                      <strong>{clientPhone}</strong>.
+                    </>
+                  )}
                 </p>
-                <button
-                  onClick={() => setIsBookingOpen(false)}
-                  className="mt-6 px-8 py-3 bg-[#181615] text-[#F6F2EC] text-xs uppercase tracking-[0.25em] rounded-full cursor-pointer"
-                >
-                  Return to Atelier
-                </button>
+
+                {/* Instant 1-Click WhatsApp Handoff to Salon */}
+                <div className="pt-4 flex flex-col gap-3 max-w-xs mx-auto">
+                  <a
+                    href={getWhatsAppBookingUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-3.5 px-6 bg-[#1F6E43] text-white hover:bg-[#185634] transition-colors text-xs uppercase tracking-[0.2em] rounded-full flex items-center justify-center gap-2"
+                  >
+                    <MessageCircle className="w-4 h-4" /> Fast-Track via WhatsApp
+                  </a>
+
+                  <button
+                    onClick={() => setIsBookingOpen(false)}
+                    className="w-full py-3 border border-black/20 text-[#181615] hover:bg-[#181615] hover:text-[#F6F2EC] transition-colors text-xs uppercase tracking-[0.2em] rounded-full cursor-pointer"
+                  >
+                    Return to Atelier
+                  </button>
+                </div>
               </div>
             ) : (
-              <form onSubmit={handleBookingSubmit} className="mt-8 space-y-6">
+              <form onSubmit={handleBookingSubmit} className="mt-7 space-y-5">
                 <div>
                   <label className="block text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
                     Select Treatment
@@ -988,75 +1149,129 @@ export default function SalonExperience() {
                         type="button"
                         key={stylist.id}
                         onClick={() => setSelectedStylist(stylist.name)}
-                        className={`w-full text-left px-4 py-3 border transition-all cursor-pointer ${
+                        className={`w-full text-left px-4 py-2.5 border transition-all cursor-pointer ${
                           selectedStylist === stylist.name
                             ? 'border-[#9C7A2B] bg-[#EDE7DE]'
                             : 'border-black/10 hover:border-black/30'
                         }`}
                       >
-                        <p className="font-serif text-lg">{stylist.name}</p>
+                        <p className="font-serif text-lg leading-snug">{stylist.name}</p>
                         <p className="text-[11px] text-[#6B635B]">{stylist.role}</p>
                       </button>
                     ))}
                   </div>
                 </div>
 
+                {/* Date Picker */}
+                <div>
+                  <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
+                    <Calendar className="w-3.5 h-3.5 text-[#9C7A2B]" /> Preferred Date
+                  </label>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    required
+                    className="w-full bg-[#EDE7DE] border border-black/15 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#9C7A2B]"
+                  />
+                </div>
+
+                {/* Real-Time Slot Pills */}
+                <div>
+                  <div className="flex justify-between items-center mb-2">
+                    <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269]">
+                      <Clock className="w-3.5 h-3.5 text-[#9C7A2B]" /> Available Times
+                    </label>
+                    {isLoadingSlots && (
+                      <span className="text-[10px] uppercase tracking-widest text-[#9C7A2B]">
+                        Checking live chair...
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {booking.timeSlots.map((slot) => {
+                      const isTaken = bookedSlots.includes(slot);
+                      const isSelected = selectedTime === slot && !isTaken;
+
+                      return (
+                        <button
+                          type="button"
+                          key={slot}
+                          disabled={isTaken}
+                          onClick={() => setSelectedTime(slot)}
+                          className={`py-2.5 px-3 text-xs tracking-wider border transition-all ${
+                            isTaken
+                              ? 'border-black/5 bg-black/[0.03] text-neutral-400 line-through cursor-not-allowed'
+                              : isSelected
+                              ? 'border-[#9C7A2B] bg-[#181615] text-[#F6F2EC] cursor-pointer'
+                              : 'border-black/15 bg-[#EDE7DE] text-[#181615] hover:border-[#9C7A2B] cursor-pointer'
+                          }`}
+                        >
+                          {isTaken ? `${slot} · Full` : slot}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Full-Day Waitlist Banner */}
+                  {isDayFull && (
+                    <div className="mt-3 p-3 bg-[#9C7A2B]/10 border border-[#9C7A2B]/30 flex items-start gap-2.5 text-xs text-[#5A534C]">
+                      <AlertCircle className="w-4 h-4 text-[#9C7A2B] shrink-0 mt-0.5" />
+                      <span>
+                        All sessions with <strong>{selectedStylist}</strong> are booked on this
+                        date. Submit below to join our <strong>Priority Waitlist</strong>.
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Guest Name & Phone/WhatsApp Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
-                      <Calendar className="w-3.5 h-3.5 text-[#9C7A2B]" /> Date
+                    <label className="block text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
+                      Your Name
                     </label>
                     <input
-                      type="date"
-                      value={selectedDate}
-                      onChange={(e) => setSelectedDate(e.target.value)}
+                      type="text"
                       required
+                      placeholder="e.g. Ananya Sharma"
+                      value={clientName}
+                      onChange={(e) => setClientName(e.target.value)}
                       className="w-full bg-[#EDE7DE] border border-black/15 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#9C7A2B]"
                     />
                   </div>
                   <div>
-                    <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
-                      <Clock className="w-3.5 h-3.5 text-[#9C7A2B]" /> Time
+                    <label className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
+                      <Phone className="w-3 h-3 text-[#9C7A2B]" /> WhatsApp / Phone
                     </label>
-                    <select
-                      value={selectedTime}
-                      onChange={(e) => setSelectedTime(e.target.value)}
+                    <input
+                      type="tel"
+                      required
+                      placeholder="+91 98765 43210"
+                      value={clientPhone}
+                      onChange={(e) => setClientPhone(e.target.value)}
                       className="w-full bg-[#EDE7DE] border border-black/15 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#9C7A2B]"
-                    >
-                      {booking.timeSlots.map((slot) => (
-                        <option key={slot} value={slot}>
-                          {slot}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
-                    Your Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Ananya Sharma"
-                    value={clientName}
-                    onChange={(e) => setClientName(e.target.value)}
-                    className="w-full bg-[#EDE7DE] border border-black/15 px-4 py-3 text-sm focus:outline-none focus:border-[#9C7A2B]"
-                  />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-4 bg-[#181615] text-[#F6F2EC] hover:bg-[#9C7A2B] transition-colors duration-300 text-xs uppercase tracking-[0.25em] cursor-pointer"
+                  disabled={isSubmitting}
+                  className="w-full py-4 bg-[#181615] text-[#F6F2EC] hover:bg-[#9C7A2B] disabled:opacity-50 transition-colors duration-300 text-xs uppercase tracking-[0.25em] cursor-pointer"
                 >
-                  Confirm Appointment · {activeServiceObj.price}
+                  {isSubmitting
+                    ? 'Locking Appointment...'
+                    : isDayFull
+                    ? 'Join Priority Waitlist'
+                    : `Confirm Appointment · ${activeServiceObj.price}`}
                 </button>
               </form>
             )}
           </div>
 
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A7269] pt-6 border-t border-black/10 mt-8">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A7269] pt-6 border-t border-black/10 mt-6">
             Complimentary botanical tea & consultation included with every visit.
           </p>
         </aside>

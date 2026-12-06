@@ -161,4 +161,12 @@ export const SALON_DATA = {
     ],
     timeSlots: ['10:00 AM', '11:30 AM', '02:00 PM', '04:15 PM', '06:00 PM'],
   },
+
+  // 8. LIVE BOOKING NOTIFICATIONS (Email & WhatsApp)
+  notifications: {
+    // Get a free access key at https://web3forms.com/ using the salon owner's email
+    web3FormsAccessKey: import.meta.env.VITE_WEB3FORMS_ACCESS_KEY,
+    // Salon's WhatsApp number with country code, NO '+' or spaces (e.g., '919876543210' for India)
+    salonWhatsAppNumber: '917009458742',
+  },
 };
