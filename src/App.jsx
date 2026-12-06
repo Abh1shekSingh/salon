@@ -40,6 +40,8 @@ export default function SalonExperience() {
   const containerRef = useRef(null);
   const preloaderRef = useRef(null);
   const heroTextRef = useRef(null);
+  const manifestoSectionRef = useRef(null);
+  const marqueeTrackRef = useRef(null);
   const pinSectionRef = useRef(null);
   const horizontalWrapperRef = useRef(null);
   const horizontalTrackRef = useRef(null);
@@ -72,7 +74,7 @@ export default function SalonExperience() {
   const eyeBaseRef = useRef(null);
   const bondGlowRef = useRef(null);
 
-  const { brand, hero, ritual, lookbook, menu, footer, booking } = SALON_DATA;
+  const { brand, hero, manifesto, ritual, lookbook, menu, footer, booking } = SALON_DATA;
 
   const openBookingWithService = (serviceId) => {
     if (serviceId) setSelectedServiceId(serviceId);
@@ -88,7 +90,7 @@ export default function SalonExperience() {
       smoothWheel: true,
     });
 
-    lenis.stop(); // Pause scroll during preloader curtain
+    lenis.stop();
     lenis.on('scroll', ScrollTrigger.update);
 
     const updateTicker = (time) => {
@@ -123,7 +125,6 @@ export default function SalonExperience() {
           },
           '+=0.15'
         )
-        // Hero typography & scale reveal synced right as curtain lifts
         .from(
           '.hero-line',
           {
@@ -156,6 +157,78 @@ export default function SalonExperience() {
           scrub: true,
         },
       });
+
+      // --- UPGRADE #2: KINETIC MARQUEE & ASYMMETRICAL MANIFESTO ---
+      // 1. Infinite Marquee that speeds up & reverses with scroll direction
+      const marqueeTween = gsap.to(marqueeTrackRef.current, {
+        xPercent: -50,
+        repeat: -1,
+        duration: 24,
+        ease: 'none',
+      });
+
+      ScrollTrigger.create({
+        trigger: containerRef.current,
+        start: 'top top',
+        end: 'bottom bottom',
+        onUpdate: (self) => {
+          const velocity = self.getVelocity();
+          const speedBoost = gsap.utils.clamp(-4, 4, velocity / 300);
+          gsap.to(marqueeTween, {
+            timeScale: self.direction === 1 ? 1 + Math.abs(speedBoost) : -(1 + Math.abs(speedBoost)),
+            duration: 0.3,
+            overwrite: true,
+          });
+        },
+      });
+
+      // 2. Word-by-Word Ink Illumination Scrub
+      gsap.fromTo(
+        '.manifesto-word',
+        { opacity: 0.22 },
+        {
+          opacity: 1,
+          stagger: 0.05,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: '.manifesto-statement',
+            start: 'top 80%',
+            end: 'bottom 45%',
+            scrub: true,
+          },
+        }
+      );
+
+      // 3. Asymmetrical Dual-Image Depth Parallax
+      gsap.fromTo(
+        '.manifesto-tall-img',
+        { yPercent: 8 },
+        {
+          yPercent: -8,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: manifestoSectionRef.current,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: true,
+          },
+        }
+      );
+
+      gsap.fromTo(
+        '.manifesto-float-card',
+        { y: 70 },
+        {
+          y: -70,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: manifestoSectionRef.current,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: true,
+          },
+        }
+      );
 
       // --- PINNED EYELASH EXTENSION RITUAL SCRUB ---
       const lashTl = gsap.timeline({
@@ -192,7 +265,7 @@ export default function SalonExperience() {
         .to(bondGlowRef.current, { opacity: 0.45, duration: 0.2 }, 0.8)
         .fromTo('.callout-2', { opacity: 0, y: 25 }, { opacity: 1, y: 0, duration: 0.25 }, 0.58);
 
-      // --- HORIZONTAL SCROLL LOOKBOOK + SILK CLIP-PATH REVEAL ---
+      // --- UPGRADE #1: HORIZONTAL SCROLL LOOKBOOK + VELOCITY SKEW & COUNTER-PARALLAX ---
       const track = horizontalTrackRef.current;
       const getScrollAmount = () => -(track.scrollWidth - window.innerWidth);
 
@@ -212,7 +285,13 @@ export default function SalonExperience() {
         }
       );
 
-      gsap.to(track, {
+      const skewSetter = gsap.quickTo('.lookbook-card-mask', 'skewX', {
+        duration: 0.35,
+        ease: 'power3.out',
+      });
+      const clampSkew = gsap.utils.clamp(-8, 8);
+
+      const horizontalTween = gsap.to(track, {
         x: getScrollAmount,
         ease: 'none',
         scrollTrigger: {
@@ -222,7 +301,33 @@ export default function SalonExperience() {
           pin: true,
           scrub: 1,
           invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            const velocity = self.getVelocity();
+            skewSetter(clampSkew(velocity / -350));
+          },
+          onScrubComplete: () => {
+            skewSetter(0);
+          },
         },
+      });
+
+      gsap.utils.toArray('.lookbook-inner-img').forEach((img) => {
+        gsap.fromTo(
+          img,
+          { xPercent: -8, scale: 1.16 },
+          {
+            xPercent: 8,
+            scale: 1.16,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: img,
+              containerAnimation: horizontalTween,
+              start: 'left right',
+              end: 'right left',
+              scrub: true,
+            },
+          }
+        );
       });
     }, containerRef);
 
@@ -288,7 +393,7 @@ export default function SalonExperience() {
         }}
       />
 
-      {/* CUSTOM EDITORIAL CURSOR (Desktop Pointer Devices) */}
+      {/* CUSTOM EDITORIAL CURSOR */}
       <div
         ref={cursorRef}
         className={`hidden md:flex fixed top-0 left-0 z-[70] pointer-events-none -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-all duration-300 ${
@@ -372,6 +477,74 @@ export default function SalonExperience() {
             <h1 className="hero-line text-6xl md:text-9xl font-serif italic font-light tracking-tight leading-[0.9] text-[#4A433D]">
               {hero.titleLine2}
             </h1>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 1.5 (UPGRADE #2): KINETIC MARQUEE & ASYMMETRICAL BRAND MANIFESTO */}
+      <section ref={manifestoSectionRef} className="relative bg-[#F6F2EC] overflow-hidden">
+        {/* Infinite Velocity-Reactive Marquee Ribbon */}
+        <div className="py-6 border-y border-black/10 bg-[#EDE7DE]/60 overflow-hidden select-none">
+          <div ref={marqueeTrackRef} className="flex w-max items-center">
+            {[...manifesto.marqueeWords, ...manifesto.marqueeWords].map((word, index) => (
+              <div key={index} className="flex items-center">
+                <span className="text-sm md:text-base tracking-[0.35em] uppercase font-serif italic text-[#181615] px-8">
+                  {word}
+                </span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#9C7A2B]" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Asymmetrical Editorial Grid */}
+        <div className="max-w-7xl mx-auto px-8 md:px-16 py-28 md:py-40 grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-10 items-center">
+          {/* Left 7 Columns: Word-by-Word Scroll-Scrubbed Manifesto Statement */}
+          <div className="lg:col-span-7 space-y-8">
+            <p className="text-xs uppercase tracking-[0.35em] text-[#9C7A2B] font-medium">
+              {manifesto.eyebrow}
+            </p>
+
+            <h2 className="manifesto-statement text-3xl sm:text-4xl md:text-5xl font-serif font-light leading-[1.22] text-[#181615]">
+              {manifesto.statement.split(' ').map((word, i) => (
+                <span key={i} className="manifesto-word inline-block mr-[0.28em]">
+                  {word}
+                </span>
+              ))}
+            </h2>
+
+            <div className="pt-4 flex items-center gap-6">
+              <div className="w-12 h-[1px] bg-[#9C7A2B]" />
+              <p className="text-xs uppercase tracking-[0.25em] text-[#5A534C]">
+                {manifesto.signature}
+              </p>
+            </div>
+          </div>
+
+          {/* Right 5 Columns: Staggered Dual-Image Parallax Composition */}
+          <div className="lg:col-span-5 relative flex justify-end">
+            {/* Tall Primary Editorial Portrait */}
+            <div className="w-[82%] sm:w-[75%] h-[440px] md:h-[520px] overflow-hidden rounded-sm bg-[#E3DCD2] shadow-lg">
+              <img
+                src={manifesto.tallImage}
+                alt="Editorial Portrait"
+                className="manifesto-tall-img w-full h-full object-cover scale-115 will-change-transform"
+              />
+            </div>
+
+            {/* Overlapping Floating Detail Card */}
+            <div className="manifesto-float-card absolute -bottom-8 left-0 sm:left-4 w-48 sm:w-56 bg-[#F6F2EC] p-3 shadow-2xl border border-black/10 will-change-transform">
+              <div className="h-44 sm:h-52 overflow-hidden bg-[#E3DCD2]">
+                <img
+                  src={manifesto.floatingDetailImage}
+                  alt="Atelier Detail"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <p className="text-[9px] tracking-[0.24em] uppercase text-[#6B635B] mt-2.5">
+                {manifesto.detailCaption}
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -558,12 +731,12 @@ export default function SalonExperience() {
               key={idx}
               data-cursor="VIEW"
               onClick={() => openBookingWithService()}
-              className="lookbook-card-mask group relative w-[75vw] md:w-[32vw] h-[58vh] overflow-hidden rounded-sm bg-[#E3DCD2] shadow-md cursor-pointer"
+              className="lookbook-card-mask group relative w-[75vw] md:w-[32vw] h-[58vh] overflow-hidden rounded-sm bg-[#E3DCD2] shadow-md cursor-pointer will-change-transform"
             >
               <img
                 src={item.img}
                 alt={item.title}
-                className="w-full h-full object-cover grayscale group-hover:grayscale-0 group-hover:scale-105 transition-all duration-700 ease-out"
+                className="lookbook-inner-img w-full h-full object-cover grayscale group-hover:grayscale-0 transition-[filter] duration-700 ease-out will-change-transform"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
               <div className="absolute bottom-6 left-6 right-6 flex justify-between items-end text-[#F6F2EC]">
@@ -693,13 +866,11 @@ export default function SalonExperience() {
           isBookingOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
-        {/* Backdrop */}
         <div
           onClick={() => setIsBookingOpen(false)}
           className="absolute inset-0 bg-black/45 backdrop-blur-xs"
         />
 
-        {/* Drawer Panel */}
         <aside
           className={`absolute top-0 right-0 h-full w-full max-w-lg bg-[#F6F2EC] text-[#181615] p-8 md:p-12 shadow-2xl border-l border-black/10 flex flex-col justify-between overflow-y-auto transition-transform duration-500 ease-out ${
             isBookingOpen ? 'translate-x-0' : 'translate-x-full'
@@ -746,7 +917,6 @@ export default function SalonExperience() {
               </div>
             ) : (
               <form onSubmit={handleBookingSubmit} className="mt-8 space-y-6">
-                {/* Service Selector */}
                 <div>
                   <label className="block text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
                     Select Treatment
@@ -764,7 +934,6 @@ export default function SalonExperience() {
                   </select>
                 </div>
 
-                {/* Artist / Stylist Selector */}
                 <div>
                   <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
                     <User className="w-3.5 h-3.5 text-[#9C7A2B]" /> Specialist
@@ -788,7 +957,6 @@ export default function SalonExperience() {
                   </div>
                 </div>
 
-                {/* Date & Time */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
@@ -820,7 +988,6 @@ export default function SalonExperience() {
                   </div>
                 </div>
 
-                {/* Guest Name */}
                 <div>
                   <label className="block text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
                     Your Name

@@ -14,7 +14,25 @@ export const SALON_DATA = {
     backgroundImage:
       'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1800&q=80',
   },
-
+// 2.5 KINETIC MARQUEE & ASYMMETRICAL MANIFESTO
+  manifesto: {
+    marqueeWords: [
+      'ARCHITECTURAL PRECISION',
+      'BOTANICAL ALCHEMY',
+      'BESPOKE LASH ARTISTRY',
+      'SCULPTED SILHOUETTES',
+      'INTENTIONAL RITUALS',
+    ],
+    eyebrow: '00 / The Philosophy',
+    statement:
+      'We reject rushed, assembly-line beauty. Every cut, pigment gloss, and 0.03mm lash fan is bespoke architecture—tailored to your bone structure, natural texture, and quiet confidence.',
+    signature: '— Elena Rostova, Founder',
+    tallImage:
+      'https://images.unsplash.com/photo-1522337094846-8a818192de1f?auto=format&fit=crop&w=900&q=80',
+    floatingDetailImage:
+      'https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?auto=format&fit=crop&w=700&q=80',
+    detailCaption: 'ATELIER SANCTUARY · PRIVATE SUITES',
+  },
   // 3. SCROLL-SCRUBBED LASH RITUAL SECTION
   ritual: {
     watermark: 'CASHMERE LASH',
