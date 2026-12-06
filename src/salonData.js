@@ -140,10 +140,14 @@ export const SALON_DATA = {
     ],
   },
 
-  // 6. FOOTER CTA
+  // 6. FOOTER CTA & STUDIO INFO
   footer: {
     eyebrow: 'Private Appointments',
     heading: 'Reserve Your Chair',
+    address: '42 Mercer Street, Suite 3B · SoHo',
+    hours: 'Tue – Sun · 10:00 AM – 8:00 PM',
+    instagram: '@ateliervera.salon',
+    phone: '+1 (212) 555-0194',
   },
 
   // 7. BOOKING DRAWER DATA
