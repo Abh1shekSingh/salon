@@ -2,9 +2,20 @@ import React, { useState, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { ArrowUpRight, X, Check, Calendar, Clock, User, Phone, MessageCircle, AlertCircle } from 'lucide-react';
+import {
+  ArrowUpRight,
+  X,
+  Check,
+  Calendar,
+  Clock,
+  User,
+  Phone,
+  MessageCircle,
+  AlertCircle,
+} from 'lucide-react';
 import { SALON_DATA } from './salonData';
 import { supabase } from './supabaseClient';
+import AdminPortal from './AdminPortal';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -13,6 +24,7 @@ function MagneticButton({ children, onClick, className = '', cursorText = 'BOOK'
   const btnRef = useRef(null);
 
   const handleMouseMove = (e) => {
+    if (!btnRef.current) return;
     const rect = btnRef.current.getBoundingClientRect();
     const x = (e.clientX - rect.left - rect.width / 2) * 0.28;
     const y = (e.clientY - rect.top - rect.height / 2) * 0.28;
@@ -20,6 +32,7 @@ function MagneticButton({ children, onClick, className = '', cursorText = 'BOOK'
   };
 
   const handleMouseLeave = () => {
+    if (!btnRef.current) return;
     gsap.to(btnRef.current, { x: 0, y: 0, duration: 0.6, ease: 'elastic.out(1, 0.4)' });
   };
 
@@ -37,7 +50,42 @@ function MagneticButton({ children, onClick, className = '', cursorText = 'BOOK'
   );
 }
 
+// 1. TOP-LEVEL ROUTER WRAPPER (Prevents GSAP from running when #/admin is open)
 export default function SalonExperience() {
+  const [isAdminRoute, setIsAdminRoute] = useState(
+    () => window.location.hash === '#/admin' || window.location.pathname === '/admin'
+  );
+
+  useEffect(() => {
+    const handleRouteChange = () => {
+      setIsAdminRoute(
+        window.location.hash === '#/admin' || window.location.pathname === '/admin'
+      );
+    };
+    window.addEventListener('hashchange', handleRouteChange);
+    window.addEventListener('popstate', handleRouteChange);
+    return () => {
+      window.removeEventListener('hashchange', handleRouteChange);
+      window.removeEventListener('popstate', handleRouteChange);
+    };
+  }, []);
+
+  if (isAdminRoute) {
+    return (
+      <AdminPortal
+        onExit={() => {
+          window.location.hash = '';
+          setIsAdminRoute(false);
+        }}
+      />
+    );
+  }
+
+  return <SalonLanding />;
+}
+
+// 2. MAIN PUBLIC SALON EXPERIENCE
+function SalonLanding() {
   const containerRef = useRef(null);
   const preloaderRef = useRef(null);
   const heroTextRef = useRef(null);
@@ -85,10 +133,9 @@ export default function SalonExperience() {
   const { brand, hero, manifesto, ritual, lookbook, menu, footer, booking, notifications } =
     SALON_DATA;
 
-  // Check if all slots for the selected specialist & date are booked
   const isDayFull =
-  booking.timeSlots.length > 0 &&
-  booking.timeSlots.every((slot) => bookedSlots.includes(slot));
+    booking.timeSlots.length > 0 &&
+    booking.timeSlots.every((slot) => bookedSlots.includes(slot));
 
   const openBookingWithService = (serviceId) => {
     if (serviceId) setSelectedServiceId(serviceId);
@@ -96,8 +143,10 @@ export default function SalonExperience() {
     setIsBookingOpen(true);
   };
 
-  // 1. Preloader + Lenis + GSAP Scroll Animations
+  // Preloader + Lenis + GSAP Scroll Animations
   useEffect(() => {
+    if (!containerRef.current) return;
+
     const lenis = new Lenis({
       duration: 1.2,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -114,7 +163,6 @@ export default function SalonExperience() {
     gsap.ticker.lagSmoothing(0);
 
     const ctx = gsap.context(() => {
-      // --- PRELOADER CURTAIN SEQUENCE ---
       const counterObj = { val: 0 };
       const introTl = gsap.timeline({
         onComplete: () => {
@@ -159,7 +207,6 @@ export default function SalonExperience() {
           '<'
         );
 
-      // --- HERO SCROLL PARALLAX ---
       gsap.to('.hero-bg-img', {
         scale: 1.15,
         yPercent: 15,
@@ -172,7 +219,6 @@ export default function SalonExperience() {
         },
       });
 
-      // --- KINETIC MARQUEE & ASYMMETRICAL MANIFESTO ---
       const marqueeTween = gsap.to(marqueeTrackRef.current, {
         xPercent: -50,
         repeat: -1,
@@ -241,7 +287,6 @@ export default function SalonExperience() {
         }
       );
 
-      // --- PINNED EYELASH EXTENSION RITUAL SCRUB ---
       const lashTl = gsap.timeline({
         scrollTrigger: {
           trigger: pinSectionRef.current,
@@ -276,7 +321,6 @@ export default function SalonExperience() {
         .to(bondGlowRef.current, { opacity: 0.45, duration: 0.2 }, 0.8)
         .fromTo('.callout-2', { opacity: 0, y: 25 }, { opacity: 1, y: 0, duration: 0.25 }, 0.58);
 
-      // --- HORIZONTAL SCROLL LOOKBOOK + VELOCITY SKEW & COUNTER-PARALLAX ---
       const track = horizontalTrackRef.current;
       const getScrollAmount = () => -(track.scrollWidth - window.innerWidth);
 
@@ -341,7 +385,6 @@ export default function SalonExperience() {
         );
       });
 
-      // --- CURTAIN-REVEAL FOOTER PARALLAX ---
       gsap.fromTo(
         footerContentRef.current,
         { y: 60, scale: 0.94, opacity: 0.4 },
@@ -367,7 +410,7 @@ export default function SalonExperience() {
     };
   }, []);
 
-  // 2. Global Custom Magnetic Cursor + Floating Service Image Tracker
+  // Global Custom Magnetic Cursor + Floating Service Image Tracker
   useEffect(() => {
     const cursor = cursorRef.current;
     const preview = previewCardRef.current;
@@ -395,7 +438,7 @@ export default function SalonExperience() {
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, []);
 
-  // 3. Real-Time Supabase Slot Check whenever Date, Specialist, or Drawer opens
+  // Real-Time Supabase Slot Check
   useEffect(() => {
     const fetchTakenSlots = async () => {
       if (!supabase) return;
@@ -413,7 +456,6 @@ export default function SalonExperience() {
           const taken = data.map((row) => row.booking_time);
           setBookedSlots(taken);
 
-          // Automatically move selection to the first available open slot if current slot is full
           if (taken.includes(selectedTime)) {
             const firstOpen = booking.timeSlots.find((slot) => !taken.includes(slot));
             if (firstOpen) setSelectedTime(firstOpen);
@@ -439,7 +481,6 @@ export default function SalonExperience() {
   const activeServiceObj =
     menu.services.find((s) => s.id === selectedServiceId) || menu.services[0];
 
-  // 4. Submit Booking (or Priority Waitlist if Day is Full) to Supabase + Web3Forms Email
   const handleBookingSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -447,7 +488,6 @@ export default function SalonExperience() {
     const bookingStatus = isDayFull ? 'waitlist' : 'confirmed';
     const finalTime = isDayFull ? 'WAITLIST (Any Available)' : selectedTime;
 
-    // A. Save to Supabase Database
     try {
       const { error } = await supabase.from('appointments').insert([
         {
@@ -467,7 +507,6 @@ export default function SalonExperience() {
         return;
       }
 
-      // Immediately mark slot as taken in local UI
       if (!isDayFull) {
         setBookedSlots((prev) => [...prev, selectedTime]);
       }
@@ -475,7 +514,6 @@ export default function SalonExperience() {
       console.error('Database insert error:', err);
     }
 
-    // B. Send Email Notification via Web3Forms
     const accessKey = notifications?.web3FormsAccessKey;
     if (accessKey && accessKey !== 'YOUR_WEB3FORMS_ACCESS_KEY') {
       try {
@@ -505,7 +543,6 @@ export default function SalonExperience() {
     setBookingConfirmed(true);
   };
 
-  // Build pre-filled WhatsApp URL for instant salon handoff
   const getWhatsAppBookingUrl = () => {
     const phone = notifications?.salonWhatsAppNumber || '919876543210';
     const message = confirmedAsWaitlist
@@ -1032,6 +1069,9 @@ export default function SalonExperience() {
             >
               Back to Top ↑
             </a>
+            <a href="#/admin" className="hover:text-[#D4AF37] transition-colors">
+              Staff Portal
+            </a>
             <span>{footer.instagram}</span>
             <span>{footer.phone}</span>
           </div>
@@ -1101,7 +1141,6 @@ export default function SalonExperience() {
                   )}
                 </p>
 
-                {/* Instant 1-Click WhatsApp Handoff to Salon */}
                 <div className="pt-4 flex flex-col gap-3 max-w-xs mx-auto">
                   <a
                     href={getWhatsAppBookingUrl()}
@@ -1162,7 +1201,6 @@ export default function SalonExperience() {
                   </div>
                 </div>
 
-                {/* Date Picker */}
                 <div>
                   <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
                     <Calendar className="w-3.5 h-3.5 text-[#9C7A2B]" /> Preferred Date
@@ -1176,7 +1214,6 @@ export default function SalonExperience() {
                   />
                 </div>
 
-                {/* Real-Time Slot Pills */}
                 <div>
                   <div className="flex justify-between items-center mb-2">
                     <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269]">
@@ -1214,7 +1251,6 @@ export default function SalonExperience() {
                     })}
                   </div>
 
-                  {/* Full-Day Waitlist Banner */}
                   {isDayFull && (
                     <div className="mt-3 p-3 bg-[#9C7A2B]/10 border border-[#9C7A2B]/30 flex items-start gap-2.5 text-xs text-[#5A534C]">
                       <AlertCircle className="w-4 h-4 text-[#9C7A2B] shrink-0 mt-0.5" />
@@ -1226,7 +1262,6 @@ export default function SalonExperience() {
                   )}
                 </div>
 
-                {/* Guest Name & Phone/WhatsApp Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
