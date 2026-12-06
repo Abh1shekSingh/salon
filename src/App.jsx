@@ -1,0 +1,855 @@
+import React, { useState, useEffect, useRef } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
+import { ArrowUpRight, X, Check, Calendar, Clock, User } from 'lucide-react';
+import { SALON_DATA } from './salonData';
+
+gsap.registerPlugin(ScrollTrigger);
+
+// Reusable Magnetic Button Wrapper
+function MagneticButton({ children, onClick, className = '', cursorText = 'BOOK' }) {
+  const btnRef = useRef(null);
+
+  const handleMouseMove = (e) => {
+    const rect = btnRef.current.getBoundingClientRect();
+    const x = (e.clientX - rect.left - rect.width / 2) * 0.28;
+    const y = (e.clientY - rect.top - rect.height / 2) * 0.28;
+    gsap.to(btnRef.current, { x, y, duration: 0.4, ease: 'power3.out' });
+  };
+
+  const handleMouseLeave = () => {
+    gsap.to(btnRef.current, { x: 0, y: 0, duration: 0.6, ease: 'elastic.out(1, 0.4)' });
+  };
+
+  return (
+    <button
+      ref={btnRef}
+      onClick={onClick}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      data-cursor={cursorText}
+      className={className}
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function SalonExperience() {
+  const containerRef = useRef(null);
+  const preloaderRef = useRef(null);
+  const heroTextRef = useRef(null);
+  const pinSectionRef = useRef(null);
+  const horizontalWrapperRef = useRef(null);
+  const horizontalTrackRef = useRef(null);
+
+  // Menu & Cursor Preview State
+  const [activeCategory, setActiveCategory] = useState('ALL');
+  const [hoveredService, setHoveredService] = useState(null);
+  const previewCardRef = useRef(null);
+
+  // Custom Cursor State
+  const cursorRef = useRef(null);
+  const [cursorLabel, setCursorLabel] = useState('');
+
+  // Preloader Counter State
+  const [loadProgress, setLoadProgress] = useState(0);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  // Interactive Booking Drawer State
+  const [isBookingOpen, setIsBookingOpen] = useState(false);
+  const [selectedServiceId, setSelectedServiceId] = useState(SALON_DATA.menu.services[0].id);
+  const [selectedStylist, setSelectedStylist] = useState(SALON_DATA.booking.stylists[0].name);
+  const [selectedDate, setSelectedDate] = useState('2026-12-12');
+  const [selectedTime, setSelectedTime] = useState(SALON_DATA.booking.timeSlots[1]);
+  const [clientName, setClientName] = useState('');
+  const [bookingConfirmed, setBookingConfirmed] = useState(false);
+
+  // Eyelash Ritual Refs
+  const tweezerGroupRef = useRef(null);
+  const lashFanRef = useRef(null);
+  const eyeBaseRef = useRef(null);
+  const bondGlowRef = useRef(null);
+
+  const { brand, hero, ritual, lookbook, menu, footer, booking } = SALON_DATA;
+
+  const openBookingWithService = (serviceId) => {
+    if (serviceId) setSelectedServiceId(serviceId);
+    setBookingConfirmed(false);
+    setIsBookingOpen(true);
+  };
+
+  // 1. Preloader + Lenis + GSAP Scroll Animations
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.2,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+    });
+
+    lenis.stop(); // Pause scroll during preloader curtain
+    lenis.on('scroll', ScrollTrigger.update);
+
+    const updateTicker = (time) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(updateTicker);
+    gsap.ticker.lagSmoothing(0);
+
+    const ctx = gsap.context(() => {
+      // --- PRELOADER CURTAIN SEQUENCE ---
+      const counterObj = { val: 0 };
+      const introTl = gsap.timeline({
+        onComplete: () => {
+          setIsLoaded(true);
+          lenis.start();
+        },
+      });
+
+      introTl
+        .to(counterObj, {
+          val: 100,
+          duration: 1.4,
+          ease: 'power3.inOut',
+          onUpdate: () => setLoadProgress(Math.round(counterObj.val)),
+        })
+        .to(
+          preloaderRef.current,
+          {
+            yPercent: -100,
+            duration: 1.0,
+            ease: 'power4.inOut',
+          },
+          '+=0.15'
+        )
+        // Hero typography & scale reveal synced right as curtain lifts
+        .from(
+          '.hero-line',
+          {
+            yPercent: 120,
+            duration: 1.1,
+            stagger: 0.12,
+            ease: 'power4.out',
+          },
+          '-=0.55'
+        )
+        .from(
+          '.hero-bg-img',
+          {
+            scale: 1.22,
+            duration: 1.6,
+            ease: 'power3.out',
+          },
+          '<'
+        );
+
+      // --- HERO SCROLL PARALLAX ---
+      gsap.to('.hero-bg-img', {
+        scale: 1.15,
+        yPercent: 15,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: '.hero-section',
+          start: 'top top',
+          end: 'bottom top',
+          scrub: true,
+        },
+      });
+
+      // --- PINNED EYELASH EXTENSION RITUAL SCRUB ---
+      const lashTl = gsap.timeline({
+        scrollTrigger: {
+          trigger: pinSectionRef.current,
+          start: 'top top',
+          end: '+=240%',
+          pin: true,
+          scrub: 1,
+        },
+      });
+
+      lashTl
+        .fromTo(
+          [tweezerGroupRef.current, lashFanRef.current],
+          { y: -140, x: 35, rotation: -12 },
+          { y: 0, x: 0, rotation: 0, ease: 'power2.inOut', duration: 0.45 },
+          0
+        )
+        .to(eyeBaseRef.current, { scale: 1.04, ease: 'power2.inOut', duration: 0.45 }, 0)
+        .fromTo('.callout-1', { opacity: 0, y: 25 }, { opacity: 1, y: 0, duration: 0.25 }, 0.12)
+        .to('.callout-1', { opacity: 0, y: -25, duration: 0.2 }, 0.48)
+        .to(
+          tweezerGroupRef.current,
+          { y: -120, x: 60, rotation: 12, opacity: 0, ease: 'power2.in', duration: 0.35 },
+          0.52
+        )
+        .fromTo(
+          bondGlowRef.current,
+          { opacity: 0, scaleX: 0.3 },
+          { opacity: 1, scaleX: 1, duration: 0.3, ease: 'power2.out' },
+          0.5
+        )
+        .to(bondGlowRef.current, { opacity: 0.45, duration: 0.2 }, 0.8)
+        .fromTo('.callout-2', { opacity: 0, y: 25 }, { opacity: 1, y: 0, duration: 0.25 }, 0.58);
+
+      // --- HORIZONTAL SCROLL LOOKBOOK + SILK CLIP-PATH REVEAL ---
+      const track = horizontalTrackRef.current;
+      const getScrollAmount = () => -(track.scrollWidth - window.innerWidth);
+
+      gsap.fromTo(
+        '.lookbook-card-mask',
+        { clipPath: 'inset(14% 0% 14% 0%)' },
+        {
+          clipPath: 'inset(0% 0% 0% 0%)',
+          stagger: 0.12,
+          ease: 'power3.out',
+          scrollTrigger: {
+            trigger: horizontalWrapperRef.current,
+            start: 'top 75%',
+            end: 'top top',
+            scrub: 1,
+          },
+        }
+      );
+
+      gsap.to(track, {
+        x: getScrollAmount,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: horizontalWrapperRef.current,
+          start: 'top top',
+          end: () => `+=${track.scrollWidth - window.innerWidth}`,
+          pin: true,
+          scrub: 1,
+          invalidateOnRefresh: true,
+        },
+      });
+    }, containerRef);
+
+    return () => {
+      gsap.ticker.remove(updateTicker);
+      ctx.revert();
+      lenis.destroy();
+    };
+  }, []);
+
+  // 2. Global Custom Magnetic Cursor + Floating Service Image Tracker
+  useEffect(() => {
+    const cursor = cursorRef.current;
+    const preview = previewCardRef.current;
+
+    const cursorX = cursor ? gsap.quickTo(cursor, 'x', { duration: 0.22, ease: 'power3.out' }) : null;
+    const cursorY = cursor ? gsap.quickTo(cursor, 'y', { duration: 0.22, ease: 'power3.out' }) : null;
+    const previewX = preview ? gsap.quickTo(preview, 'x', { duration: 0.45, ease: 'power3.out' }) : null;
+    const previewY = preview ? gsap.quickTo(preview, 'y', { duration: 0.45, ease: 'power3.out' }) : null;
+
+    const handleMouseMove = (e) => {
+      if (cursorX && cursorY) {
+        cursorX(e.clientX);
+        cursorY(e.clientY);
+      }
+      if (previewX && previewY) {
+        previewX(e.clientX + 28);
+        previewY(e.clientY - 110);
+      }
+
+      const target = e.target.closest('[data-cursor]');
+      setCursorLabel(target ? target.getAttribute('data-cursor') : '');
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
+  const filteredServices =
+    activeCategory === 'ALL'
+      ? menu.services
+      : menu.services.filter((item) => item.category === activeCategory);
+
+  const activeServiceObj =
+    menu.services.find((s) => s.id === selectedServiceId) || menu.services[0];
+
+  const handleBookingSubmit = (e) => {
+    e.preventDefault();
+    setBookingConfirmed(true);
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative bg-[#F6F2EC] text-[#181615] selection:bg-[#9C7A2B] selection:text-white overflow-x-hidden font-sans"
+    >
+      {/* ANALOG PAPER / FILM GRAIN OVERLAY */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-[60] opacity-[0.035] mix-blend-multiply"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
+        }}
+      />
+
+      {/* CUSTOM EDITORIAL CURSOR (Desktop Pointer Devices) */}
+      <div
+        ref={cursorRef}
+        className={`hidden md:flex fixed top-0 left-0 z-[70] pointer-events-none -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-all duration-300 ${
+          cursorLabel
+            ? 'w-20 h-20 bg-[#181615] text-[#F6F2EC] scale-100 shadow-xl'
+            : 'w-4 h-4 border border-[#181615]/60 bg-transparent scale-100'
+        }`}
+      >
+        {cursorLabel && (
+          <span className="text-[10px] tracking-[0.22em] uppercase font-medium">
+            {cursorLabel}
+          </span>
+        )}
+      </div>
+
+      {/* BESPOKE SILK CURTAIN PRELOADER */}
+      {!isLoaded && (
+        <div
+          ref={preloaderRef}
+          className="fixed inset-0 z-[80] bg-[#181615] text-[#F6F2EC] flex flex-col justify-between p-8 md:p-16"
+        >
+          <div className="flex justify-between items-center text-xs tracking-[0.3em] uppercase text-[#D4AF37]">
+            <span>{brand.name}</span>
+            <span>EST. 2026</span>
+          </div>
+
+          <div className="my-auto">
+            <p className="text-xs uppercase tracking-[0.35em] text-neutral-400 mb-3">
+              Preparing Atelier Experience
+            </p>
+            <div className="text-7xl md:text-[10rem] font-serif font-light leading-none tracking-tight">
+              {String(loadProgress).padStart(2, '0')}
+              <span className="text-3xl md:text-5xl italic text-[#D4AF37] ml-2">%</span>
+            </div>
+          </div>
+
+          <div className="w-full h-[1px] bg-white/15 overflow-hidden">
+            <div
+              className="h-full bg-[#D4AF37] transition-all duration-150"
+              style={{ width: `${loadProgress}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* MINIMAL FLOATING NAVBAR */}
+      <nav className="fixed top-0 left-0 w-full z-50 px-8 py-6 flex justify-between items-center bg-[#F6F2EC]/80 backdrop-blur-md border-b border-black/5">
+        <span className="text-sm tracking-[0.3em] uppercase font-medium text-[#181615]">
+          {brand.name}
+        </span>
+        <MagneticButton
+          onClick={() => openBookingWithService()}
+          cursorText="BOOK"
+          className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] border border-[#181615]/30 rounded-full px-5 py-2.5 hover:bg-[#181615] hover:text-[#F6F2EC] transition-colors duration-300 cursor-pointer"
+        >
+          {brand.ctaText} <ArrowUpRight className="w-3.5 h-3.5" />
+        </MagneticButton>
+      </nav>
+
+      {/* SECTION 1: HERO */}
+      <section className="hero-section relative h-screen w-full flex flex-col justify-end p-8 md:p-16 overflow-hidden bg-[#EDE7DE]">
+        <img
+          src={hero.backgroundImage}
+          alt="Salon Editorial"
+          className="hero-bg-img absolute inset-0 w-full h-full object-cover opacity-55"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#F6F2EC] via-[#F6F2EC]/45 to-transparent" />
+
+        <div ref={heroTextRef} className="relative z-10 max-w-6xl">
+          <div className="overflow-hidden mb-2">
+            <p className="hero-line text-xs md:text-sm uppercase tracking-[0.35em] text-[#9C7A2B] font-medium">
+              {hero.eyebrow}
+            </p>
+          </div>
+          <div className="overflow-hidden">
+            <h1 className="hero-line text-6xl md:text-9xl font-serif font-light tracking-tight leading-[0.9] text-[#181615]">
+              {hero.titleLine1}
+            </h1>
+          </div>
+          <div className="overflow-hidden">
+            <h1 className="hero-line text-6xl md:text-9xl font-serif italic font-light tracking-tight leading-[0.9] text-[#4A433D]">
+              {hero.titleLine2}
+            </h1>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: PINNED EYELASH EXTENSION RITUAL SHOWCASE */}
+      <section
+        ref={pinSectionRef}
+        className="relative h-screen w-full flex items-center justify-center bg-[#EDE7DE] overflow-hidden"
+      >
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
+          <span className="text-[16vw] font-serif italic text-black/[0.04] whitespace-nowrap">
+            {ritual.watermark}
+          </span>
+        </div>
+
+        <div className="relative z-10 w-full max-w-6xl mx-auto px-8 grid grid-cols-1 md:grid-cols-3 items-center gap-8">
+          <div className="callout-1 opacity-0 space-y-3">
+            <span className="text-xs tracking-[0.25em] text-[#9C7A2B] uppercase font-medium">
+              {ritual.step1.tag}
+            </span>
+            <h3 className="text-3xl font-serif text-[#181615]">{ritual.step1.title}</h3>
+            <p className="text-sm text-[#5A534C] leading-relaxed">{ritual.step1.description}</p>
+          </div>
+
+          <div className="relative h-[460px] flex items-center justify-center">
+            <svg viewBox="0 0 420 420" className="w-full max-w-[390px] h-auto overflow-visible">
+              <defs>
+                <linearGradient id="goldTweezer" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#D4AF37" />
+                  <stop offset="50%" stopColor="#9C7A2B" />
+                  <stop offset="100%" stopColor="#634B14" />
+                </linearGradient>
+                <radialGradient id="irisGrad" cx="50%" cy="45%" r="50%">
+                  <stop offset="0%" stopColor="#7D5233" />
+                  <stop offset="65%" stopColor="#422918" />
+                  <stop offset="100%" stopColor="#1C110A" />
+                </radialGradient>
+                <filter id="goldenGlow" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="4" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <g ref={eyeBaseRef} style={{ transformOrigin: '210px 260px' }}>
+                <path
+                  d="M 65 182 Q 165 142 295 168 Q 335 176 365 194 Q 325 182 288 177 Q 168 156 65 182 Z"
+                  fill="#3B312B"
+                />
+                <path
+                  d="M 92 232 Q 210 185 328 236"
+                  fill="none"
+                  stroke="#181615"
+                  strokeOpacity="0.25"
+                  strokeWidth="1.3"
+                />
+                <path
+                  d="M 85 262 Q 210 198 335 262 Q 210 312 85 262 Z"
+                  fill="#FFFFFF"
+                  stroke="#181615"
+                  strokeOpacity="0.15"
+                  strokeWidth="1"
+                />
+                <circle cx="210" cy="256" r="34" fill="url(#irisGrad)" />
+                <circle cx="210" cy="256" r="14" fill="#0B0908" />
+                <circle cx="199" cy="245" r="4.8" fill="#FFFFFF" />
+                <circle cx="222" cy="264" r="2" fill="#F5D77F" />
+                <path
+                  d="M 82 262 Q 210 196 340 262"
+                  fill="none"
+                  stroke="#0F0E0D"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 92 265 Q 210 310 330 264"
+                  fill="none"
+                  stroke="#181615"
+                  strokeOpacity="0.3"
+                  strokeWidth="1.2"
+                />
+                <g stroke="#3B312B" strokeWidth="1.2" strokeLinecap="round" opacity="0.65">
+                  <path d="M 145 286 Q 140 296 135 301" />
+                  <path d="M 175 294 Q 172 305 168 311" />
+                  <path d="M 210 297 Q 210 309 209 315" />
+                  <path d="M 245 294 Q 248 305 251 310" />
+                  <path d="M 275 286 Q 280 296 285 300" />
+                </g>
+                <g stroke="#181615" strokeWidth="2" strokeLinecap="round" fill="none">
+                  <path d="M 110 250 Q 98 232 88 222" />
+                  <path d="M 135 240 Q 124 218 115 206" />
+                  <path d="M 162 232 Q 154 208 148 194" />
+                  <path d="M 258 232 Q 268 208 278 195" />
+                  <path d="M 285 241 Q 298 219 310 208" />
+                  <path d="M 310 251 Q 325 233 338 224" />
+                </g>
+              </g>
+
+              <path
+                ref={bondGlowRef}
+                d="M 155 232 Q 210 218 265 232"
+                fill="none"
+                stroke="#D4AF37"
+                strokeWidth="4"
+                strokeLinecap="round"
+                filter="url(#goldenGlow)"
+                opacity="0"
+                style={{ transformOrigin: '210px 225px' }}
+              />
+
+              <g ref={lashFanRef} stroke="#0F0E0D" strokeLinecap="round" fill="none">
+                <path d="M 164 231 Q 210 220 256 231" strokeWidth="3.8" />
+                <path d="M 168 230 Q 156 202 146 186" strokeWidth="2.1" />
+                <path d="M 178 228 Q 168 196 160 178" strokeWidth="2.3" />
+                <path d="M 189 226 Q 182 192 177 172" strokeWidth="2.4" />
+                <path d="M 200 225 Q 197 189 195 168" strokeWidth="2.6" />
+                <path d="M 210 224 Q 210 188 212 166" strokeWidth="2.7" />
+                <path d="M 221 225 Q 225 189 230 168" strokeWidth="2.6" />
+                <path d="M 232 226 Q 239 192 247 173" strokeWidth="2.4" />
+                <path d="M 243 228 Q 253 197 264 180" strokeWidth="2.3" />
+                <path d="M 253 230 Q 266 204 278 189" strokeWidth="2.1" />
+              </g>
+
+              <g ref={tweezerGroupRef}>
+                <path
+                  d="M 248 25 L 214 176 L 210 192"
+                  fill="none"
+                  stroke="url(#goldTweezer)"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 264 30 L 222 178 L 213 192"
+                  fill="none"
+                  stroke="url(#goldTweezer)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="242"
+                  y1="72"
+                  x2="256"
+                  y2="76"
+                  stroke="#181615"
+                  strokeOpacity="0.45"
+                  strokeWidth="2"
+                />
+              </g>
+            </svg>
+          </div>
+
+          <div className="callout-2 opacity-0 space-y-3 md:text-right">
+            <span className="text-xs tracking-[0.25em] text-[#9C7A2B] uppercase font-medium">
+              {ritual.step2.tag}
+            </span>
+            <h3 className="text-3xl font-serif text-[#181615]">{ritual.step2.title}</h3>
+            <p className="text-sm text-[#5A534C] leading-relaxed">{ritual.step2.description}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3: HORIZONTAL SCROLL EDITORIAL LOOKBOOK */}
+      <section
+        ref={horizontalWrapperRef}
+        className="relative h-screen w-full overflow-hidden bg-[#F6F2EC] flex flex-col justify-center"
+      >
+        <div className="px-8 md:px-16 mb-8 flex justify-between items-end">
+          <div>
+            <p className="text-xs uppercase tracking-[0.3em] text-[#9C7A2B] font-medium mb-2">
+              {lookbook.eyebrow}
+            </p>
+            <h2 className="text-4xl md:text-6xl font-serif text-[#181615]">{lookbook.heading}</h2>
+          </div>
+          <p className="hidden md:block text-xs tracking-[0.2em] text-[#7A7269] uppercase">
+            {lookbook.scrollHint}
+          </p>
+        </div>
+
+        <div ref={horizontalTrackRef} className="flex gap-10 px-8 md:px-16 w-max">
+          {lookbook.items.map((item, idx) => (
+            <div
+              key={idx}
+              data-cursor="VIEW"
+              onClick={() => openBookingWithService()}
+              className="lookbook-card-mask group relative w-[75vw] md:w-[32vw] h-[58vh] overflow-hidden rounded-sm bg-[#E3DCD2] shadow-md cursor-pointer"
+            >
+              <img
+                src={item.img}
+                alt={item.title}
+                className="w-full h-full object-cover grayscale group-hover:grayscale-0 group-hover:scale-105 transition-all duration-700 ease-out"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+              <div className="absolute bottom-6 left-6 right-6 flex justify-between items-end text-[#F6F2EC]">
+                <div>
+                  <p className="text-[10px] tracking-[0.25em] text-[#E5C778] uppercase mb-1">
+                    {item.tag}
+                  </p>
+                  <h3 className="text-2xl font-serif">{item.title}</h3>
+                </div>
+                <span className="w-9 h-9 rounded-full border border-white/40 flex items-center justify-center group-hover:bg-white group-hover:text-black transition-colors">
+                  <ArrowUpRight className="w-4 h-4" />
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* SECTION 3.5: MINIMALIST EDITORIAL SERVICE MENU */}
+      <section className="relative py-28 md:py-36 px-8 md:px-16 bg-[#F6F2EC] border-t border-black/10">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-8">
+            <div>
+              <p className="text-xs uppercase tracking-[0.3em] text-[#9C7A2B] font-medium mb-3">
+                {menu.eyebrow}
+              </p>
+              <h2 className="text-4xl md:text-6xl font-serif font-light text-[#181615]">
+                {menu.headingMain}{' '}
+                <span className="italic text-[#5A534C]">{menu.headingItalic}</span>
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap gap-6 text-xs uppercase tracking-[0.2em]">
+              {menu.categories.map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveCategory(tab.key)}
+                  className={`pb-1.5 transition-all duration-300 cursor-pointer ${
+                    activeCategory === tab.key
+                      ? 'text-[#9C7A2B] border-b border-[#9C7A2B] font-medium'
+                      : 'text-[#7A7269] hover:text-[#181615]'
+                  }`}
+                >
+                  {tab.key === 'ALL'
+                    ? `${tab.label} (${String(menu.services.length).padStart(2, '0')})`
+                    : tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            className="divide-y divide-black/10 border-y border-black/10"
+            onMouseLeave={() => setHoveredService(null)}
+          >
+            {filteredServices.map((service) => (
+              <div
+                key={service.id}
+                data-cursor="SELECT"
+                onMouseEnter={() => setHoveredService(service)}
+                onClick={() => openBookingWithService(service.id)}
+                className="group py-7 md:py-9 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all duration-500 hover:px-4 hover:bg-black/[0.025] cursor-pointer"
+              >
+                <div className="flex items-start md:items-center gap-6 md:gap-10">
+                  <span className="text-xs font-mono text-[#9C7A2B] pt-1.5 md:pt-0">
+                    /{service.id}
+                  </span>
+                  <div>
+                    <h3 className="text-2xl md:text-3xl font-serif font-light tracking-wide text-[#181615] group-hover:italic group-hover:text-[#9C7A2B] transition-all duration-300">
+                      {service.name}
+                    </h3>
+                    <p className="text-xs md:text-sm text-[#6B635B] mt-1 max-w-md group-hover:text-[#181615] transition-colors">
+                      {service.detail}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between md:justify-end gap-8 pl-10 md:pl-0">
+                  <span className="text-[11px] uppercase tracking-[0.25em] text-[#7A7269]">
+                    {service.duration}
+                  </span>
+                  <span className="text-xl md:text-2xl font-serif text-[#181615]">
+                    {service.price}
+                  </span>
+                  <ArrowUpRight className="w-4 h-4 text-[#7A7269] group-hover:text-[#9C7A2B] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Floating Cursor Image Preview */}
+        <div
+          ref={previewCardRef}
+          className={`hidden md:block fixed top-0 left-0 z-40 pointer-events-none w-56 h-72 rounded-sm overflow-hidden shadow-2xl border border-black/10 transition-opacity duration-300 ${
+            hoveredService ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
+          }`}
+        >
+          {hoveredService && (
+            <img
+              src={hoveredService.img}
+              alt={hoveredService.name}
+              className="w-full h-full object-cover"
+            />
+          )}
+        </div>
+      </section>
+
+      {/* SECTION 4: FOOTER CTA */}
+      <footer className="h-[70vh] flex flex-col items-center justify-center text-center px-6 bg-[#EDE7DE] border-t border-black/10">
+        <p className="text-xs uppercase tracking-[0.35em] text-[#9C7A2B] font-medium mb-4">
+          {footer.eyebrow}
+        </p>
+        <MagneticButton
+          onClick={() => openBookingWithService()}
+          cursorText="RESERVE"
+          className="text-5xl md:text-8xl font-serif italic text-[#181615] mb-8 hover:text-[#9C7A2B] transition-colors duration-500 cursor-pointer"
+        >
+          {footer.heading}
+        </MagneticButton>
+        <p className="text-xs text-[#7A7269] tracking-[0.2em] uppercase">{brand.copyright}</p>
+      </footer>
+
+      {/* SLIDE-OVER APPOINTMENT BOOKING DRAWER */}
+      <div
+        className={`fixed inset-0 z-[90] transition-opacity duration-500 ${
+          isBookingOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
+        {/* Backdrop */}
+        <div
+          onClick={() => setIsBookingOpen(false)}
+          className="absolute inset-0 bg-black/45 backdrop-blur-xs"
+        />
+
+        {/* Drawer Panel */}
+        <aside
+          className={`absolute top-0 right-0 h-full w-full max-w-lg bg-[#F6F2EC] text-[#181615] p-8 md:p-12 shadow-2xl border-l border-black/10 flex flex-col justify-between overflow-y-auto transition-transform duration-500 ease-out ${
+            isBookingOpen ? 'translate-x-0' : 'translate-x-full'
+          }`}
+        >
+          <div>
+            <div className="flex justify-between items-center pb-6 border-b border-black/10">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.3em] text-[#9C7A2B]">
+                  {booking.eyebrow}
+                </p>
+                <h3 className="text-3xl font-serif mt-1">{booking.heading}</h3>
+              </div>
+              <button
+                onClick={() => setIsBookingOpen(false)}
+                className="w-10 h-10 rounded-full border border-black/15 flex items-center justify-center hover:bg-[#181615] hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {bookingConfirmed ? (
+              <div className="py-16 text-center space-y-5">
+                <div className="w-14 h-14 rounded-full bg-[#9C7A2B]/15 text-[#9C7A2B] mx-auto flex items-center justify-center">
+                  <Check className="w-6 h-6" />
+                </div>
+                <p className="text-xs uppercase tracking-[0.3em] text-[#9C7A2B]">
+                  Reservation Confirmed
+                </p>
+                <h4 className="text-3xl font-serif italic">
+                  We await you, {clientName || 'Guest'}.
+                </h4>
+                <p className="text-sm text-[#5A534C] max-w-sm mx-auto leading-relaxed">
+                  <strong>{activeServiceObj.name}</strong> ({activeServiceObj.price}) with{' '}
+                  <strong>{selectedStylist}</strong> on <strong>{selectedDate}</strong> at{' '}
+                  <strong>{selectedTime}</strong>.
+                </p>
+                <button
+                  onClick={() => setIsBookingOpen(false)}
+                  className="mt-6 px-8 py-3 bg-[#181615] text-[#F6F2EC] text-xs uppercase tracking-[0.25em] rounded-full cursor-pointer"
+                >
+                  Return to Atelier
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleBookingSubmit} className="mt-8 space-y-6">
+                {/* Service Selector */}
+                <div>
+                  <label className="block text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
+                    Select Treatment
+                  </label>
+                  <select
+                    value={selectedServiceId}
+                    onChange={(e) => setSelectedServiceId(e.target.value)}
+                    className="w-full bg-[#EDE7DE] border border-black/15 px-4 py-3 text-sm font-serif text-lg focus:outline-none focus:border-[#9C7A2B]"
+                  >
+                    {menu.services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — {s.price} ({s.duration})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Artist / Stylist Selector */}
+                <div>
+                  <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
+                    <User className="w-3.5 h-3.5 text-[#9C7A2B]" /> Specialist
+                  </label>
+                  <div className="space-y-2">
+                    {booking.stylists.map((stylist) => (
+                      <button
+                        type="button"
+                        key={stylist.id}
+                        onClick={() => setSelectedStylist(stylist.name)}
+                        className={`w-full text-left px-4 py-3 border transition-all cursor-pointer ${
+                          selectedStylist === stylist.name
+                            ? 'border-[#9C7A2B] bg-[#EDE7DE]'
+                            : 'border-black/10 hover:border-black/30'
+                        }`}
+                      >
+                        <p className="font-serif text-lg">{stylist.name}</p>
+                        <p className="text-[11px] text-[#6B635B]">{stylist.role}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Date & Time */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
+                      <Calendar className="w-3.5 h-3.5 text-[#9C7A2B]" /> Date
+                    </label>
+                    <input
+                      type="date"
+                      value={selectedDate}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                      required
+                      className="w-full bg-[#EDE7DE] border border-black/15 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#9C7A2B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
+                      <Clock className="w-3.5 h-3.5 text-[#9C7A2B]" /> Time
+                    </label>
+                    <select
+                      value={selectedTime}
+                      onChange={(e) => setSelectedTime(e.target.value)}
+                      className="w-full bg-[#EDE7DE] border border-black/15 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#9C7A2B]"
+                    >
+                      {booking.timeSlots.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Guest Name */}
+                <div>
+                  <label className="block text-[11px] uppercase tracking-[0.2em] text-[#7A7269] mb-2">
+                    Your Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Ananya Sharma"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    className="w-full bg-[#EDE7DE] border border-black/15 px-4 py-3 text-sm focus:outline-none focus:border-[#9C7A2B]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-4 bg-[#181615] text-[#F6F2EC] hover:bg-[#9C7A2B] transition-colors duration-300 text-xs uppercase tracking-[0.25em] cursor-pointer"
+                >
+                  Confirm Appointment · {activeServiceObj.price}
+                </button>
+              </form>
+            )}
+          </div>
+
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A7269] pt-6 border-t border-black/10 mt-8">
+            Complimentary botanical tea & consultation included with every visit.
+          </p>
+        </aside>
+      </div>
+    </div>
+  );
+}
